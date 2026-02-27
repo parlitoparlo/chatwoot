@@ -45,12 +45,12 @@ class Facebook::SendOnFacebookService < Base::SendOnChannelService
   end
 
   def fb_text_message_params
-    {
+    merge_human_agent_tag(
       recipient: { id: contact.get_source_id(inbox.id) },
       message: fb_text_message_payload,
       messaging_type: 'MESSAGE_TAG',
       tag: 'ACCOUNT_UPDATE'
-    }
+    )
   end
 
   def fb_text_message_payload
@@ -79,7 +79,7 @@ class Facebook::SendOnFacebookService < Base::SendOnChannelService
   end
 
   def fb_attachment_message_params(attachment)
-    {
+    merge_human_agent_tag(
       recipient: { id: contact.get_source_id(inbox.id) },
       message: {
         attachment: {
@@ -91,7 +91,7 @@ class Facebook::SendOnFacebookService < Base::SendOnChannelService
       },
       messaging_type: 'MESSAGE_TAG',
       tag: 'ACCOUNT_UPDATE'
-    }
+    )
   end
 
   def attachment_type(attachment)
@@ -110,5 +110,20 @@ class Facebook::SendOnFacebookService < Base::SendOnChannelService
     return unless exception.to_s.include?('The session has been invalidated') || exception.to_s.include?('Error validating access token')
 
     channel.authorization_error!
+  end
+
+  # Overrides ACCOUNT_UPDATE with HUMAN_AGENT tag when enabled.
+  # HUMAN_AGENT allows sending messages up to 7 days after last user interaction
+  # (vs 24h for standard messaging). ACCOUNT_UPDATE is being deprecated by Meta.
+  # Enable via: ENABLE_MESSENGER_CHANNEL_HUMAN_AGENT=true in environment
+  # or via Super Admin toggle at /super_admin
+  def merge_human_agent_tag(params)
+    return params unless human_agent_tag_enabled?
+
+    params.merge(messaging_type: 'MESSAGE_TAG', tag: 'HUMAN_AGENT')
+  end
+
+  def human_agent_tag_enabled?
+    ActiveModel::Type::Boolean.new.cast(ENV.fetch('ENABLE_MESSENGER_CHANNEL_HUMAN_AGENT', false))
   end
 end
